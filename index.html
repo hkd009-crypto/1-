@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>예비품 위치·상태 현장 관리</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (엑셀 읽기/쓰기) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Pretendard / Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* 가로 스크롤바 숨김 (필터 칩용) */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* 모달 슬라이드 업 애니메이션 */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased pb-24">
+
+  <!-- 상단 고정 헤더 -->
+  <header class="sticky top-0 z-30 bg-blue-900 text-white shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-blue-700/80 border border-blue-500/40 flex items-center justify-center shadow-inner">
+          <svg class="w-5 h-5 text-blue-100" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-base font-bold tracking-tight leading-tight">예비품 위치·상태 관리</h1>
+            <span id="appVersionBadge" class="px-1.5 py-0.5 rounded-md bg-blue-800/90 border border-blue-400/30 text-[10px] font-mono font-semibold text-blue-100 tracking-tight">v12-08 18:22</span>
+          </div>
+          <p id="headerSubtitle" class="text-[11px] text-blue-200 leading-tight mt-0.5">샘플 데이터 모드 · 엑셀을 불러오세요</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <!-- 카톡 공유/배포 가이드 버튼 -->
+        <button onclick="openShareModal()" class="p-2 rounded-xl bg-yellow-400 text-slate-900 font-semibold text-xs flex items-center gap-1 shadow active:scale-95 transition" title="카톡 공유 및 배포 안내">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.86 5.33 4.65 6.77-.15.54-.96 3.48-1 3.65 0 .06.02.12.07.16.05.03.11.04.17.01.22-.03 2.57-1.69 3.63-2.42.8.13 1.63.2 2.48.2 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/>
+          </svg>
+          <span class="hidden sm:inline">카톡 공유</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 엑셀 입출력 액션 바 -->
+    <div class="bg-blue-950/60 border-t border-blue-800/60 px-4 py-2">
+      <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+        <label for="excelFileInput" class="flex-1 cursor-pointer bg-white/10 hover:bg-white/20 active:bg-white/25 text-white text-xs font-medium py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 border border-white/15 transition">
+          <svg class="w-4 h-4 text-emerald-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>엑셀 불러오기 (.xlsx)</span>
+        </label>
+        <input type="file" id="excelFileInput" class="hidden" onchange="handleExcelUpload(event)" />
+
+        <button onclick="exportToExcel()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>엑셀 내보내기</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="max-w-3xl mx-auto px-4 pt-3 space-y-3">
+
+    <!-- 카카오톡 인앱 브라우저 감지 및 외부 브라우저 전환 배너 -->
+    <div id="kakaoInAppBanner" class="hidden bg-yellow-50 border border-yellow-300 rounded-2xl p-3 flex items-start gap-2.5 shadow-sm">
+      <div class="p-1.5 bg-yellow-400 text-slate-900 rounded-xl shrink-0 mt-0.5 font-bold text-xs">
+        톡
+      </div>
+      <div class="flex-1 text-xs text-slate-800 leading-relaxed">
+        <p class="font-bold text-slate-900">카카오톡 내장 브라우저로 열려 있습니다</p>
+        <p class="text-slate-600 mt-0.5">카톡 내장 브라우저에서는 <strong>[엑셀 내보내기]</strong>가 차단될 수 있습니다. 아래 버튼을 누르거나 우측 상단 <strong>⋮ → 다른 브라우저로 열기</strong>를 이용해 주세요.</p>
+        <div class="mt-2 flex items-center gap-2">
+          <button type="button" onclick="openInExternalBrowser()" class="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold shadow-xs active:scale-95 transition">
+            외부 브라우저(Chrome)로 열기
+          </button>
+          <button type="button" onclick="document.getElementById('kakaoInAppBanner').classList.add('hidden')" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-medium">
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 샘플 데이터 안내 배너 (샘플 상태일 때만 표시) -->
+    <div id="sampleBanner" class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-start gap-2.5 shadow-sm">
+      <div class="p-1.5 bg-amber-100 text-amber-700 rounded-xl shrink-0 mt-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <div class="flex-1 text-xs text-amber-900 leading-relaxed">
+        <p class="font-semibold">현재 기본 샘플 데이터가 로드되어 있습니다.</p>
+        <p class="text-amber-700 mt-0.5">상단의 <strong>[엑셀 불러오기]</strong>를 눌러 실제 <code>예비품 조사-1130.xlsx</code> 파일을 업로드하면 전체 품목을 현장에서 바로 조회·수정할 수 있습니다.</p>
+      </div>
+      <button onclick="document.getElementById('sampleBanner').classList.add('hidden')" class="text-amber-500 hover:text-amber-700 p-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- 상단 요약 대시보드 카드 -->
+    <section class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">현황 요약</h2>
+        <span id="lastSavedBadge" class="text-[11px] text-slate-400">자동 저장됨</span>
+      </div>
+      
+      <!-- 핵심 4대 지표 -->
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <button onclick="quickFilter('ALL')" class="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/70 transition">
+          <div id="statTotal" class="text-lg font-extrabold text-slate-800 leading-none">0</div>
+          <div class="text-[11px] font-medium text-slate-500 mt-1">전체 품목</div>
+        </button>
+        <button onclick="quickFilter('NORMAL')" class="p-2 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200/70 transition">
+          <div id="statNormal" class="text-lg font-extrabold text-emerald-700 leading-none">0</div>
+          <div class="text-[11px] font-medium text-emerald-700 mt-1">신품·정상</div>
+        </button>
+        <button onclick="quickFilter('ISSUE')" class="p-2 rounded-xl bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/70 transition">
+          <div id="statIssue" class="text-lg font-extrabold text-rose-600 leading-none">0</div>
+          <div class="text-[11px] font-medium text-rose-600 mt-1">불량·폐기</div>
+        </button>
+        <button onclick="quickFilter('NO_LOC')" class="p-2 rounded-xl bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/80 transition">
+          <div id="statNoLoc" class="text-lg font-extrabold text-amber-600 leading-none">0</div>
+          <div class="text-[11px] font-medium text-amber-700 mt-1">위치미등록</div>
+        </button>
+      </div>
+
+      <!-- 세부 상태 뱃지 요약 -->
+      <div id="subStatusSummary" class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5 text-[11px]">
+        <!-- JS 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 검색 및 다중 필터 영역 -->
+    <section class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 space-y-2.5">
+      <!-- 통합 검색창 -->
+      <div class="relative">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input type="text" id="searchInput" oninput="renderList()" placeholder="고유번호, 코드(HAA002), 품목, 모델명, 시리얼, 보관장소 검색..." 
+               class="w-full pl-9 pr-9 py-2.5 bg-slate-100/80 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition" />
+        <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 상태별 필터 칩 (가로 스크롤) -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="statusFilterChips">
+        <!-- JS 동적 생성 -->
+      </div>
+
+      <!-- 보관장소 선택 & 위치 미등록 토글 -->
+      <div class="flex items-center gap-2 pt-0.5">
+        <div class="relative flex-1">
+          <select id="locationFilterSelect" onchange="renderList()" class="w-full appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">📍 전체 보관장소</option>
+          </select>
+          <svg class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+
+        <label class="inline-flex items-center gap-1.5 cursor-pointer bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl select-none shrink-0">
+          <input type="checkbox" id="unlocatedOnlyCheckbox" onchange="renderList()" class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+          <span class="text-xs font-medium text-slate-700">위치 미등록만</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 검색 결과 카운트 및 정렬 -->
+    <div class="flex items-center justify-between px-1">
+      <p class="text-xs font-semibold text-slate-600">
+        검색 결과 <span id="filteredCount" class="text-blue-700 font-bold">0</span>건
+      </p>
+      <button onclick="resetAllFilters()" id="resetFilterBtn" class="hidden text-xs text-blue-600 font-medium hover:underline">
+        필터 초기화
+      </button>
+    </div>
+
+    <!-- 예비품 카드 리스트 -->
+    <section id="itemListContainer" class="space-y-2.5">
+      <!-- JS 동적 카드 렌더링 -->
+    </section>
+
+    <!-- 빈 결과 안내 -->
+    <div id="emptyState" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200/80 shadow-sm">
+      <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <p class="text-sm font-bold text-slate-700">일치하는 예비품이 없습니다</p>
+      <p class="text-xs text-slate-500 mt-1">검색어를 변경하거나 필터 조건을 초기화해 보세요.</p>
+      <button onclick="resetAllFilters()" class="mt-3 px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl shadow-sm">
+        전체 목록 보기
+      </button>
+    </div>
+  </main>
+
+  <!-- 우측 하단 플로팅 신규 등록 버튼 -->
+  <button onclick="openEditModal(null)" class="fixed bottom-5 right-5 z-20 bg-blue-700 hover:bg-blue-600 active:scale-95 text-white font-semibold text-sm px-4 py-3.5 rounded-2xl shadow-lg shadow-blue-900/30 flex items-center gap-2 transition">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+    <span>신규 등록</span>
+  </button>
+
+  <!-- ========================================================= -->
+  <!-- 1. 상세 조회 및 빠른 수정 / 신규 등록 모달 -->
+  <!-- ========================================================= -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl animate-slide-up">
+      <!-- 모달 헤더 -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <span id="modalBadge" class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-100 text-blue-800 mb-0.5">품목 정보 수정</span>
+          <h3 id="modalTitle" class="text-base font-bold text-slate-900">예비품 상세 및 위치 등록</h3>
+        </div>
+        <button onclick="closeEditModal()" class="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 모달 스크롤 본문 -->
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <input type="hidden" id="editItemId" />
+
+        <!-- [핵심 현장 입력 1] 보관장소 -->
+        <div class="bg-blue-50/70 border border-blue-200/80 rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-blue-900 flex items-center gap-1">
+              <span>📍 보관장소 (위치)</span>
+            </label>
+            <button type="button" onclick="document.getElementById('fieldLocation').value=''" class="text-[11px] text-blue-600 hover:underline">지우기</button>
+          </div>
+          <input type="text" id="fieldLocation" placeholder="예: 1층 자재창고 A-2랙, 방재실 선반" 
+                 class="w-full px-3.5 py-2.5 bg-white border border-blue-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          
+          <!-- 기존 등록된 보관장소 원터치 칩 -->
+          <div id="savedLocationChipsWrapper" class="pt-1">
+            <p class="text-[11px] text-slate-500 mb-1.5">최근/등록된 보관장소 터치 선택:</p>
+            <div id="savedLocationChips" class="flex flex-wrap gap-1.5">
+              <!-- JS 동적 생성 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- [핵심 현장 입력 2] 상태 원터치 선택 -->
+        <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2">
+          <label class="block text-xs font-bold text-slate-800">🏷️ 제품 상태 선택</label>
+          <div class="grid grid-cols-3 gap-1.5" id="statusQuickButtons">
+            <button type="button" onclick="selectQuickStatus('신품')" data-status="신품" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">신품</button>
+            <button type="button" onclick="selectQuickStatus('구형')" data-status="구형" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">구형</button>
+            <button type="button" onclick="selectQuickStatus('불량')" data-status="불량" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">불량</button>
+            <button type="button" onclick="selectQuickStatus('폐기')" data-status="폐기" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">폐기</button>
+            <button type="button" onclick="selectQuickStatus('액정파손')" data-status="액정파손" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">액정파손</button>
+            <button type="button" onclick="selectQuickStatus('미확인')" data-status="미확인" class="status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold transition">미확인</button>
+          </div>
+          <input type="text" id="fieldStatus" oninput="syncStatusButtonHighlight()" placeholder="직접 상태 입력 가능 (예: 수리중, 점검필요, 미지정 시 공란)" 
+                 class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <!-- [핵심 현장 입력 3] 고유번호 & 제품시리얼번호 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-indigo-900 mb-1">🔖 고유번호</label>
+            <input type="text" id="fieldUniqueId" placeholder="예: SP-2026-001" 
+                   class="w-full px-3 py-2 bg-indigo-50/60 border border-indigo-200 rounded-xl text-sm font-semibold text-indigo-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">🔢 제품시리얼번호</label>
+            <input type="text" id="fieldSerial" placeholder="S/N 입력" 
+                   class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- [핵심 현장 입력 4] 확인일 & 비고 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-bold text-slate-700">📅 확인일</label>
+              <button type="button" onclick="setTodayDate()" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md hover:bg-blue-100">오늘 날짜 입력</button>
+            </div>
+            <input type="text" id="fieldCheckDate" placeholder="YYYY-MM-DD" 
+                   class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">📝 비고 (현장 메모)</label>
+            <input type="text" id="fieldNote" placeholder="특이사항이나 상세 위치 메모" 
+                   class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- 기본 품목 메타데이터 (아코디언/상세 영역) -->
+        <details id="metaDetailsSection" class="group border border-slate-200 rounded-2xl bg-slate-50/50">
+          <summary class="px-3.5 py-2.5 text-xs font-bold text-slate-600 cursor-pointer flex items-center justify-between select-none">
+            <span>📦 품목 기본정보 (코드 · 품목 · 모델명 · 제조사)</span>
+            <span class="text-[11px] text-blue-600 group-open:hidden">펼치기 ▼</span>
+            <span class="text-[11px] text-slate-400 hidden group-open:inline">접기 ▲</span>
+          </summary>
+          <div class="p-3.5 pt-1 space-y-2.5 border-t border-slate-200/70">
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">코드 *</label>
+                <input type="text" id="fieldCode" placeholder="HAA001" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold uppercase" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">특이사항</label>
+                <input type="text" id="fieldSpecial" placeholder="예: 철거" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">순번</label>
+                <input type="text" id="fieldSeq" placeholder="1" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">품목 *</label>
+              <input type="text" id="fieldItemName" placeholder="예: 돔 카메라" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">모델명</label>
+                <input type="text" id="fieldModel" placeholder="예: NH-2204" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">제조사</label>
+                <input type="text" id="fieldMaker" placeholder="예: 한화테크윈" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs" />
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- 모달 하단 액션 버튼 -->
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 rounded-b-3xl flex items-center gap-2 shrink-0">
+        <button type="button" id="deleteItemBtn" onclick="confirmDeleteItem()" class="hidden px-3.5 py-3 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold transition">
+          삭제
+        </button>
+        <button type="button" onclick="closeEditModal()" class="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-100 transition">
+          취소
+        </button>
+        <button type="button" onclick="saveItemForm()" class="flex-[2] py-3 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-sm font-bold shadow-md transition">
+          저장하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 2. 엑셀 업로드 방식 선택 모달 (덮어쓰기 vs 병합) -->
+  <!-- ========================================================= -->
+  <div id="uploadConfirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">엑셀 데이터 불러오기</h3>
+          <p id="uploadFileInfo" class="text-xs text-slate-500 mt-0.5">파일 분석 완료</p>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+        업로드한 엑셀 파일에서 <strong id="parsedRowCount" class="text-blue-700">0</strong>건의 예비품 데이터를 인식했습니다.<br/>
+        어떤 방식으로 적용할까요?
+      </p>
+
+      <div class="space-y-2">
+        <button onclick="applyUploadedExcel('REPLACE')" class="w-full py-3 px-4 rounded-2xl bg-blue-700 hover:bg-blue-600 text-white text-left transition shadow-sm">
+          <div class="text-sm font-bold">1. 전체 교체 (권장)</div>
+          <div class="text-[11px] text-blue-100 mt-0.5">기존 목록을 지우고 새 엑셀 파일 내용으로 대체합니다.</div>
+        </button>
+
+        <button onclick="applyUploadedExcel('MERGE')" class="w-full py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-left transition">
+          <div class="text-sm font-bold">2. 기존 데이터와 병합</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">동일 코드+순번은 업데이트하고 신규 품목은 추가합니다.</div>
+        </button>
+      </div>
+
+      <button onclick="cancelExcelUpload()" class="w-full py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-700">
+        취소
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. 카카오톡 공유 및 GitHub Pages 배포 가이드 모달 -->
+  <!-- ========================================================= -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 animate-slide-up">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-yellow-400 text-slate-900 flex items-center justify-center font-bold">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.86 5.33 4.65 6.77-.15.54-.96 3.48-1 3.65 0 .06.02.12.07.16.05.03.11.04.17.01.22-.03 2.57-1.69 3.63-2.42.8.13 1.63.2 2.48.2 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/>
+            </svg>
+          </span>
+          <h3 class="text-base font-bold text-slate-900">카톡 링크 공유 & 배포 안내</h3>
+        </div>
+        <button onclick="closeShareModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 현재 URL 복사 -->
+      <div class="space-y-1.5">
+        <label class="text-xs font-bold text-slate-700">현재 웹앱 주소 (카톡에 붙여넣기)</label>
+        <div class="flex items-center gap-2">
+          <input type="text" id="currentAppUrl" readonly class="flex-1 px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-600 select-all" />
+          <button onclick="copyAppUrl()" class="px-3.5 py-2 bg-blue-700 text-white text-xs font-bold rounded-xl shrink-0 active:scale-95 transition">
+            링크 복사
+          </button>
+        </div>
+      </div>
+
+      <!-- 협업 워크플로우 안내 -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2.5 text-xs text-slate-600 leading-relaxed">
+        <p class="font-bold text-slate-800">💡 팀원과 카톡으로 함께 사용하는 방법</p>
+        <ol class="list-decimal list-inside space-y-1.5">
+          <li><strong>GitHub Pages 배포:</strong> 이 <code>index.html</code> 파일을 GitHub 저장소에 올리고 <em>Settings → Pages</em>를 켜면 공유용 <code>https://아이디.github.io/저장소/</code> 링크가 생성됩니다.</li>
+          <li><strong>카톡방 공유:</strong> 생성된 링크와 원본 <code>예비품 조사-1130.xlsx</code> 파일을 카톡방에 함께 올립니다.</li>
+          <li><strong>현장 실사 및 취합:</strong> 각 담당자가 폰에서 링크를 열고 엑셀을 불러와 위치·상태를 수정한 뒤, <strong>[엑셀 내보내기]</strong>로 저장된 결과 파일을 카톡방에 다시 공유하면 됩니다.</li>
+        </ol>
+      </div>
+
+      <button onclick="closeShareModal()" class="w-full py-3 rounded-xl bg-slate-800 text-white text-xs font-bold">
+        확인
+      </button>
+    </div>
+  </div>
+
+
+  <!-- ========================================================= -->
+  <!-- 4. 뒤로가기 앱 종료 확인 모달 -->
+  <!-- ========================================================= -->
+  <div id="exitConfirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+      <div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+        </svg>
+      </div>
+      <div class="space-y-1">
+        <h3 class="text-base font-bold text-slate-900">앱을 종료하시겠습니까?</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">수정 중인 내용이 있다면 저장 후 종료해 주세요.<br/>현장 데이터는 브라우저에 자동 저장됩니다.</p>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button type="button" onclick="cancelExitApp()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+          취소
+        </button>
+        <button type="button" onclick="confirmExitApp()" class="flex-1 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold shadow-sm transition">
+          종료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 메시지 알림 -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastMessage" class="bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap">
+      저장되었습니다
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 애플리케이션 로직 (JavaScript) -->
+  <!-- ========================================================= -->
+  <script>
+    // 1. 엑셀 원본 컬럼 상수 정의 (12개 컬럼: 고유번호 포함)
+    const EXCEL_COLUMNS = [
+      '고유번호', '코드', '특이사항', '순번', '품목', '모델명', 
+      '제조사', '제품시리얼번호', '상태', '확인일', '보관장소', '비고'
+    ];
+
+    const STORAGE_KEY = 'spare_parts_inventory_v2';
+    const STORAGE_META_KEY = 'spare_parts_meta_v2';
+
+    // 2. 업로드하신 '예비품 조사-1130.xlsx' 기반 실제 샘플 데이터 (16건, 고유번호 포함)
+    const SAMPLE_DATA = [
+      { id: 's1', 고유번호: 'INV-0001', 코드: 'HAA001', 특이사항: '', 순번: 1, 품목: '돔 카메라', 모델명: 'NH-2204', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's2', 고유번호: 'INV-0002', 코드: 'HAA002', 특이사항: '', 순번: 2, 품목: '돔 카메라', 모델명: 'NH-2204', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's3', 고유번호: 'INV-0003', 코드: 'HAA003', 특이사항: '', 순번: 3, 품목: '돔 카메라', 모델명: 'NHD-2204', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's4', 고유번호: 'INV-0004', 코드: 'HAA004', 특이사항: '', 순번: 4, 품목: '돔 카메라', 모델명: 'NHD-2204', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's5', 고유번호: 'INV-0005', 코드: 'HAA005', 특이사항: '', 순번: 5, 품목: '돔 카메라', 모델명: 'SCD-2080R', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '구형', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's6', 고유번호: 'INV-0006', 코드: 'HAA006', 특이사항: '', 순번: 6, 품목: '돔 카메라', 모델명: 'SCD-2080R', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '구형', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's7', 고유번호: 'INV-0007', 코드: 'HAA007', 특이사항: '', 순번: 7, 품목: '돔 카메라', 모델명: 'SCD-2082', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '구형', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's8', 고유번호: 'INV-0008', 코드: 'HAA010', 특이사항: '철거', 순번: 10, 품목: '돔 카메라', 모델명: 'SCV-2080R', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '구형', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's9', 고유번호: 'INV-0009', 코드: 'HAA013', 특이사항: '', 순번: 13, 품목: '돔 카메라', 모델명: 'SCV-3083N', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's10', 고유번호: 'INV-0010', 코드: 'HAA014', 특이사항: '', 순번: 14, 품목: '돔 카메라', 모델명: 'SCV-3083N', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's11', 고유번호: 'INV-0011', 코드: 'HAB001', 특이사항: '', 순번: 1, 품목: '뷸렛 카메라', 모델명: 'SNO-6084R', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's12', 고유번호: 'INV-0012', 코드: 'HAB002', 특이사항: '', 순번: 2, 품목: '뷸렛 카메라', 모델명: 'SNO-6084R', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '불량', 확인일: '', 보관장소: '', 비고: 'IR LED 점등 불량' },
+      { id: 's13', 고유번호: 'INV-0013', 코드: 'HAC001', 특이사항: '', 순번: 1, 품목: 'PTZ 카메라', 모델명: 'SNP-6320H', 제조사: '삼성테크윈', 제품시리얼번호: '', 상태: '구형', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's14', 고유번호: 'INV-0014', 코드: 'HBA001', 특이사항: '', 순번: 1, 품목: 'NVR 녹화기', 모델명: 'SRN-1673S', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '신품', 확인일: '', 보관장소: '', 비고: '' },
+      { id: 's15', 고유번호: 'INV-0015', 코드: 'HCA001', 특이사항: '', 순번: 1, 품목: '모니터', 모델명: 'SMT-2232', 제조사: '한화테크윈', 제품시리얼번호: '', 상태: '액정파손', 확인일: '', 보관장소: '', 비고: '패널 파손으로 폐기 검토' },
+      { id: 's16', 고유번호: 'INV-0016', 코드: 'HDA001', 특이사항: '', 순번: 1, 품목: 'PoE 허브', 모델명: 'GS110TP', 제조사: '넷기어', 제품시리얼번호: '', 상태: '폐기', 확인일: '', 보관장소: '', 비고: '전원부 고장' }
+    ];
+
+    // 전역 상태 변수
+    let items = [];
+    let appMeta = { isSample: true, fileName: '샘플 데이터 (16건)', updatedAt: '', customHeaders: null };
+    let currentStatusFilter = 'ALL';
+    let pendingUploadItems = [];
+    let pendingUploadFileName = '';
+    let pendingUploadHeaders = null;
+
+    // 초기화
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromStorage();
+      renderAll();
+    });
+
+    // 로컬스토리지 데이터 로드
+    function loadFromStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const savedMeta = localStorage.getItem(STORAGE_META_KEY);
+        if (saved) {
+          items = JSON.parse(saved);
+          if (savedMeta) appMeta = JSON.parse(savedMeta);
+        } else {
+          items = JSON.parse(JSON.stringify(SAMPLE_DATA));
+          appMeta = { isSample: true, fileName: '샘플 데이터 (16건)', updatedAt: '', customHeaders: null };
+        }
+      } catch (e) {
+        console.error('스토리지 로드 오류:', e);
+        items = JSON.parse(JSON.stringify(SAMPLE_DATA));
+      }
+    }
+
+    // 로컬스토리지 자동 저장
+    function saveToStorage() {
+      try {
+        const nowStr = getFormattedNow();
+        appMeta.updatedAt = nowStr;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        localStorage.setItem(STORAGE_META_KEY, JSON.stringify(appMeta));
+        document.getElementById('lastSavedBadge').textContent = `저장됨 (${nowStr.slice(11, 16)})`;
+      } catch (e) {
+        console.error('스토리지 저장 오류:', e);
+        showToast('브라우저 저장 공간이 부족합니다. 엑셀로 백업하세요.');
+      }
+    }
+
+    // 전체 화면 갱신
+    function renderAll() {
+      updateHeaderAndBanner();
+      updateDashboard();
+      updateFilterControls();
+      renderList();
+    }
+
+    function updateHeaderAndBanner() {
+      const sub = document.getElementById('headerSubtitle');
+      const banner = document.getElementById('sampleBanner');
+      if (appMeta.isSample) {
+        sub.textContent = `샘플 모드 (${items.length}건) · 엑셀을 불러오세요`;
+        banner.classList.remove('hidden');
+      } else {
+        sub.textContent = `${appMeta.fileName} (${items.length}건)`;
+        banner.classList.add('hidden');
+      }
+    }
+
+    // 상단 대시보드 요약 계산
+    function updateDashboard() {
+      const total = items.length;
+      let normalCount = 0;
+      let issueCount = 0;
+      let noLocCount = 0;
+
+      const statusMap = {};
+
+      items.forEach(item => {
+        const st = (item.상태 || '').trim();
+        const loc = (item.보관장소 || '').trim();
+
+        if (!loc) noLocCount++;
+
+        const key = st || '미입력';
+        statusMap[key] = (statusMap[key] || 0) + 1;
+
+        if (['신품', '구형', '정상', '양호'].includes(st)) {
+          normalCount++;
+        } else if (['불량', '폐기', '액정파손', '고장', '파손'].includes(st)) {
+          issueCount++;
+        }
+      });
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statNormal').textContent = normalCount;
+      document.getElementById('statIssue').textContent = issueCount;
+      document.getElementById('statNoLoc').textContent = noLocCount;
+
+      const subContainer = document.getElementById('subStatusSummary');
+      const entries = Object.entries(statusMap).sort((a, b) => b[1] - a[1]);
+      subContainer.innerHTML = entries.map(([st, cnt]) => {
+        const badgeStyle = getStatusBadgeClass(st);
+        return `
+          <button onclick="setStatusFilter('${escapeHtml(st)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border ${badgeStyle} font-medium active:scale-95 transition">
+            <span>${escapeHtml(st)}</span>
+            <span class="font-bold">${cnt}</span>
+          </button>
+        `;
+      }).join('\r\n');
+    }
+
+    // 상태 칩 및 보관장소 셀렉트 갱신
+    function updateFilterControls() {
+      const statuses = ['ALL', '신품', '구형', '불량', '폐기', '액정파손', '미확인', '미입력'];
+      items.forEach(it => {
+        const st = (it.상태 || '').trim();
+        if (st && !statuses.includes(st)) statuses.push(st);
+      });
+
+      const chipsContainer = document.getElementById('statusFilterChips');
+      chipsContainer.innerHTML = statuses.map(st => {
+        const label = st === 'ALL' ? '전체 상태' : st;
+        const isActive = currentStatusFilter === st;
+        const activeClass = isActive 
+          ? 'bg-blue-700 text-white border-blue-700 shadow-xs' 
+          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
+        return `
+          <button onclick="setStatusFilter('${escapeHtml(st)}')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition ${activeClass}">
+            ${escapeHtml(label)}
+          </button>
+        `;
+      }).join('\r\n');
+
+      const locSelect = document.getElementById('locationFilterSelect');
+      const prevLoc = locSelect.value;
+      const locSet = new Set();
+      items.forEach(it => {
+        const l = (it.보관장소 || '').trim();
+        if (l) locSet.add(l);
+      });
+
+      const sortedLocs = Array.from(locSet).sort();
+      locSelect.innerHTML = `<option value="ALL">📍 전체 보관장소 (${sortedLocs.length}곳)</option>` +
+        sortedLocs.map(loc => `<option value="${escapeHtml(loc)}">📍 ${escapeHtml(loc)}</option>`).join('\r\n');
+      
+      if (sortedLocs.includes(prevLoc)) {
+        locSelect.value = prevLoc;
+      }
+    }
+
+    function quickFilter(type) {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('locationFilterSelect').value = 'ALL';
+      document.getElementById('unlocatedOnlyCheckbox').checked = false;
+      currentStatusFilter = 'ALL';
+
+      if (type === 'NORMAL') {
+        currentStatusFilter = '신품';
+      } else if (type === 'ISSUE') {
+        currentStatusFilter = '불량';
+      } else if (type === 'NO_LOC') {
+        document.getElementById('unlocatedOnlyCheckbox').checked = true;
+      }
+      updateFilterControls();
+      renderList();
+    }
+
+    function setStatusFilter(st) {
+      currentStatusFilter = st;
+      updateFilterControls();
+      renderList();
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      renderList();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('locationFilterSelect').value = 'ALL';
+      document.getElementById('unlocatedOnlyCheckbox').checked = false;
+      currentStatusFilter = 'ALL';
+      updateFilterControls();
+      renderList();
+    }
+
+    // 예비품 카드 리스트 렌더링
+    function renderList() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const locFilter = document.getElementById('locationFilterSelect').value;
+      const unlocatedOnly = document.getElementById('unlocatedOnlyCheckbox').checked;
+
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !query);
+
+      const isFiltered = query !== '' || currentStatusFilter !== 'ALL' || locFilter !== 'ALL' || unlocatedOnly;
+      document.getElementById('resetFilterBtn').classList.toggle('hidden', !isFiltered);
+
+      const filtered = items.filter(item => {
+        const st = (item.상태 || '').trim();
+        const loc = (item.보관장소 || '').trim();
+
+        if (currentStatusFilter !== 'ALL') {
+          if (currentStatusFilter === '미입력') {
+            if (st !== '') return false;
+          } else if (st !== currentStatusFilter) {
+            return false;
+          }
+        }
+
+        if (locFilter !== 'ALL' && loc !== locFilter) {
+          return false;
+        }
+
+        if (unlocatedOnly && loc !== '') {
+          return false;
+        }
+
+        if (query) {
+          const targetStr = [
+            item.고유번호, item.코드, item.특이사항, item.순번, item.품목, 
+            item.모델명, item.제조사, item.제품시리얼번호, 
+            item.상태, item.보관장소, item.비고
+          ].join('\r\n').toLowerCase();
+          if (!targetStr.includes(query)) return false;
+        }
+
+        return true;
+      });
+
+      document.getElementById('filteredCount').textContent = filtered.length;
+
+      const container = document.getElementById('itemListContainer');
+      const emptyState = document.getElementById('emptyState');
+
+      if (filtered.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      const displayItems = filtered.slice(0, 300);
+
+      container.innerHTML = displayItems.map(item => {
+        const st = (item.상태 || '').trim();
+        const loc = (item.보관장소 || '').trim();
+        const uniqueId = (item.고유번호 || '').trim();
+        const badgeClass = getStatusBadgeClass(st || '미입력');
+        const uniqueTag = uniqueId
+          ? `<span class="text-xs font-extrabold text-indigo-800 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md tracking-tight">${escapeHtml(uniqueId)}</span>`
+          : '';
+        const specialTag = item.특이사항 
+          ? `<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-bold">${escapeHtml(item.특이사항)}</span>` 
+          : '';
+
+        const locBadge = loc
+          ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200/80 text-xs font-bold">
+               <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                 <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+               </svg>
+               ${escapeHtml(loc)}
+             </span>`
+          : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80 text-xs font-semibold">
+               ⚠️ 보관장소 미등록
+             </span>`;
+
+        return `
+          <article onclick="openEditModal('${item.id}')" class="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/80 hover:border-blue-400 active:scale-[0.99] transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${uniqueTag}
+                <span class="text-xs font-extrabold text-blue-900 bg-slate-100 px-2 py-0.5 rounded-md tracking-tight">${escapeHtml(item.코드 || '-')}</span>
+                ${item.순번 !== '' && item.순번 !== undefined ? `<span class="text-[11px] font-medium text-slate-400">#${escapeHtml(String(item.순번))}</span>` : ''}
+                ${specialTag}
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full border text-xs font-bold shrink-0 ${badgeClass}">
+                ${escapeHtml(st || '상태 미입력')}
+              </span>
+            </div>
+
+            <div class="mt-2">
+              <h3 class="text-sm font-bold text-slate-900 leading-snug">
+                ${escapeHtml(item.품목 || '(품목명 없음)')}
+                ${item.모델명 ? `<span class="text-slate-600 font-semibold ml-1">· ${escapeHtml(item.모델명)}</span>` : ''}
+              </h3>
+              <div class="flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] text-slate-500">
+                ${item.제조사 ? `<span>제조사: <strong class="font-medium text-slate-700">${escapeHtml(item.제조사)}</strong></span>` : ''}
+                ${item.제품시리얼번호 ? `<span>S/N: <strong class="font-medium text-slate-700">${escapeHtml(item.제품시리얼번호)}</strong></span>` : ''}
+                ${item.확인일 ? `<span>확인일: ${escapeHtml(item.확인일)}</span>` : ''}
+              </div>
+            </div>
+
+            <div class="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div>${locBadge}</div>
+              <span class="text-[11px] text-blue-600 font-semibold flex items-center gap-0.5 shrink-0">
+                수정
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </span>
+            </div>
+
+            ${item.비고 ? `
+              <div class="mt-2 px-2.5 py-1.5 rounded-xl bg-slate-50 text-[11px] text-slate-600 flex items-start gap-1.5">
+                <span class="text-slate-400 shrink-0">메모:</span>
+                <span class="line-clamp-2">${escapeHtml(item.비고)}</span>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('\r\n');
+    }
+
+    function getStatusBadgeClass(status) {
+      switch (status) {
+        case '신품':
+        case '정상':
+        case '양호':
+          return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        case '구형':
+          return 'bg-sky-50 text-sky-700 border-sky-200';
+        case '불량':
+        case '액정파손':
+        case '고장':
+          return 'bg-rose-50 text-rose-700 border-rose-200';
+        case '폐기':
+          return 'bg-slate-200 text-slate-700 border-slate-300';
+        default:
+          return 'bg-amber-50 text-amber-700 border-amber-200';
+      }
+    }
+
+    // =========================================================
+    // 상세 수정 및 신규 등록 모달 제어
+    // =========================================================
+    function openEditModal(itemId) {
+      const modal = document.getElementById('editModal');
+      const deleteBtn = document.getElementById('deleteItemBtn');
+      const metaDetails = document.getElementById('metaDetailsSection');
+
+      renderSavedLocationChips();
+
+      if (itemId) {
+        const item = items.find(i => i.id === itemId);
+        if (!item) return;
+
+        document.getElementById('editItemId').value = item.id;
+        document.getElementById('modalBadge').textContent = `${item.고유번호 ? item.고유번호 + ' · ' : ''}${item.코드 || '예비품'} · 현장 실사 수정`;
+        document.getElementById('modalTitle').textContent = `${item.품목 || '예비품'} ${item.모델명 ? '(' + item.모델명 + ')' : ''}`;
+
+        document.getElementById('fieldLocation').value = item.보관장소 || '';
+        document.getElementById('fieldStatus').value = item.상태 || '';
+        document.getElementById('fieldUniqueId').value = item.고유번호 || '';
+        document.getElementById('fieldCheckDate').value = item.확인일 || getTodayStr();
+        document.getElementById('fieldSerial').value = item.제품시리얼번호 || '';
+        document.getElementById('fieldNote').value = item.비고 || '';
+
+        document.getElementById('fieldCode').value = item.코드 || '';
+        document.getElementById('fieldSpecial').value = item.특이사항 || '';
+        document.getElementById('fieldSeq').value = item.순번 !== undefined ? item.순번 : '';
+        document.getElementById('fieldItemName').value = item.품목 || '';
+        document.getElementById('fieldModel').value = item.모델명 || '';
+        document.getElementById('fieldMaker').value = item.제조사 || '';
+
+        deleteBtn.classList.remove('hidden');
+        metaDetails.removeAttribute('open');
+      } else {
+        document.getElementById('editItemId').value = '';
+        document.getElementById('modalBadge').textContent = '신규 예비품 등록';
+        document.getElementById('modalTitle').textContent = '현장 예비품 추가';
+
+        document.getElementById('fieldLocation').value = '';
+        document.getElementById('fieldStatus').value = '신품';
+        document.getElementById('fieldUniqueId').value = '';
+        document.getElementById('fieldCheckDate').value = getTodayStr();
+        document.getElementById('fieldSerial').value = '';
+        document.getElementById('fieldNote').value = '';
+
+        document.getElementById('fieldCode').value = '';
+        document.getElementById('fieldSpecial').value = '';
+        document.getElementById('fieldSeq').value = items.length + 1;
+        document.getElementById('fieldItemName').value = '';
+        document.getElementById('fieldModel').value = '';
+        document.getElementById('fieldMaker').value = '';
+
+        deleteBtn.classList.add('hidden');
+        metaDetails.setAttribute('open', 'true');
+      }
+
+      syncStatusButtonHighlight();
+      modal.classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    function renderSavedLocationChips() {
+      const locSet = new Set(['1층 창고', '방재실', '통신실', '사무실']);
+      items.forEach(it => {
+        const l = (it.보관장소 || '').trim();
+        if (l) locSet.add(l);
+      });
+
+      const container = document.getElementById('savedLocationChips');
+      container.innerHTML = Array.from(locSet).slice(0, 12).map(loc => `
+        <button type="button" onclick="document.getElementById('fieldLocation').value='${escapeHtml(loc)}'" 
+                class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-medium active:scale-95 transition">
+          ${escapeHtml(loc)}
+        </button>
+      `).join('\r\n');
+    }
+
+    function selectQuickStatus(statusVal) {
+      document.getElementById('fieldStatus').value = statusVal;
+      syncStatusButtonHighlight();
+    }
+
+    function syncStatusButtonHighlight() {
+      const currentVal = document.getElementById('fieldStatus').value.trim();
+      document.querySelectorAll('.status-opt-btn').forEach(btn => {
+        const btnStatus = btn.getAttribute('data-status');
+        if (btnStatus === currentVal) {
+          btn.className = 'status-opt-btn py-2 px-2 rounded-xl border text-xs font-bold bg-blue-700 text-white border-blue-700 shadow-xs transition';
+        } else {
+          btn.className = 'status-opt-btn py-2 px-2 rounded-xl border text-xs font-semibold bg-white text-slate-700 border-slate-200 hover:bg-slate-100 transition';
+        }
+      });
+    }
+
+    function setTodayDate() {
+      document.getElementById('fieldCheckDate').value = getTodayStr();
+    }
+
+    function saveItemForm() {
+      const id = document.getElementById('editItemId').value;
+      const code = document.getElementById('fieldCode').value.trim().toUpperCase();
+      const itemName = document.getElementById('fieldItemName').value.trim();
+
+      if (!id && (!code || !itemName)) {
+        showToast('신규 등록 시 [코드]와 [품목]을 입력해 주세요.');
+        document.getElementById('metaDetailsSection').setAttribute('open', 'true');
+        return;
+      }
+
+      const updatedFields = {
+        고유번호: document.getElementById('fieldUniqueId').value.trim(),
+        코드: code || 'ETC001',
+        특이사항: document.getElementById('fieldSpecial').value.trim(),
+        순번: document.getElementById('fieldSeq').value.trim(),
+        품목: itemName || '미지정 품목',
+        모델명: document.getElementById('fieldModel').value.trim(),
+        제조사: document.getElementById('fieldMaker').value.trim(),
+        제품시리얼번호: document.getElementById('fieldSerial').value.trim(),
+        상태: document.getElementById('fieldStatus').value.trim(),
+        확인일: document.getElementById('fieldCheckDate').value.trim(),
+        보관장소: document.getElementById('fieldLocation').value.trim(),
+        비고: document.getElementById('fieldNote').value.trim()
+      };
+
+      if (id) {
+        const idx = items.findIndex(i => i.id === id);
+        if (idx !== -1) {
+          items[idx] = { ...items[idx], ...updatedFields };
+        }
+        showToast('수정 내용이 저장되었습니다.');
+      } else {
+        const newItem = {
+          id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ...updatedFields
+        };
+        items.unshift(newItem);
+        showToast('신규 예비품이 등록되었습니다.');
+      }
+
+      saveToStorage();
+      closeEditModal();
+      renderAll();
+    }
+
+    function confirmDeleteItem() {
+      const id = document.getElementById('editItemId').value;
+      if (!id) return;
+      items = items.filter(i => i.id !== id);
+      saveToStorage();
+      closeEditModal();
+      renderAll();
+      showToast('품목이 삭제되었습니다.');
+    }
+
+    // =========================================================
+    // 엑셀(.xlsx) 업로드 및 다운로드 (SheetJS + 카톡 인앱 대응)
+    // =========================================================
+    async function handleExcelUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        await ensureXlsxLoaded();
+      } catch (libErr) {
+        showToast('엑셀 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.');
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+
+          const targetSheetName = workbook.SheetNames.includes('예비품 코드 및 순번')
+            ? '예비품 코드 및 순번'
+            : workbook.SheetNames[0];
+
+          const worksheet = workbook.Sheets[targetSheetName];
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          if (!rawRows || rawRows.length === 0) {
+            showToast('엑셀 시트에 데이터가 비어 있습니다.');
+            event.target.value = '';
+            return;
+          }
+
+          const firstRowKeys = Object.keys(rawRows[0]).map(k => k.trim()).filter(Boolean);
+          const preservedHeaders = [...firstRowKeys];
+          if (!preservedHeaders.includes('고유번호')) {
+            preservedHeaders.unshift('고유번호');
+          }
+
+          const normalized = rawRows.map((row, idx) => {
+            const cleanRow = {};
+            Object.keys(row).forEach(k => {
+              cleanRow[k.trim()] = row[k];
+            });
+
+            return {
+              id: 'xl_' + Date.now() + '_' + idx,
+              고유번호: String(cleanRow['고유번호'] ?? '').trim(),
+              코드: String(cleanRow['코드'] ?? '').trim(),
+              특이사항: String(cleanRow['특이사항'] ?? '').trim(),
+              순번: cleanRow['순번'] !== undefined && cleanRow['순번'] !== '' ? cleanRow['순번'] : '',
+              품목: String(cleanRow['품목'] ?? '').trim(),
+              모델명: String(cleanRow['모델명'] ?? '').trim(),
+              제조사: String(cleanRow['제조사'] ?? '').trim(),
+              제품시리얼번호: String(cleanRow['제품시리얼번호'] ?? '').trim(),
+              상태: String(cleanRow['상태'] ?? '').trim(),
+              확인일: formatExcelDate(cleanRow['확인일']),
+              보관장소: String(cleanRow['보관장소'] ?? '').trim(),
+              비고: String(cleanRow['비고'] ?? '').trim()
+            };
+          }).filter(r => r.고유번호 || r.코드 || r.품목 || r.모델명);
+
+          pendingUploadItems = normalized;
+          pendingUploadFileName = file.name;
+          pendingUploadHeaders = preservedHeaders;
+
+          document.getElementById('uploadFileInfo').textContent = `${file.name} (시트: ${targetSheetName})`;
+          document.getElementById('parsedRowCount').textContent = normalized.length;
+          document.getElementById('uploadConfirmModal').classList.remove('hidden');
+
+        } catch (err) {
+          console.error('엑셀 파싱 오류:', err);
+          showToast('엑셀 파일을 읽는 중 오류가 발생했습니다.');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function applyUploadedExcel(mode) {
+      if (mode === 'REPLACE') {
+        items = pendingUploadItems;
+      } else if (mode === 'MERGE') {
+        const map = new Map();
+        items.forEach(it => {
+          const key = it.고유번호 ? `UID_${it.고유번호}` : `${it.코드}_${it.순번}`;
+          map.set(key, it);
+        });
+        pendingUploadItems.forEach(newIt => {
+          const key = newIt.고유번호 ? `UID_${newIt.고유번호}` : `${newIt.코드}_${newIt.순번}`;
+          if (map.has(key)) {
+            const existing = map.get(key);
+            map.set(key, { ...existing, ...newIt, id: existing.id });
+          } else {
+            map.set(key, newIt);
+          }
+        });
+        items = Array.from(map.values());
+      }
+
+      appMeta.isSample = false;
+      appMeta.fileName = pendingUploadFileName;
+      if (pendingUploadHeaders && pendingUploadHeaders.length > 0) {
+        appMeta.customHeaders = pendingUploadHeaders;
+      }
+      saveToStorage();
+      cancelExcelUpload();
+      resetAllFilters();
+      renderAll();
+      showToast(`총 ${items.length}건의 예비품 데이터를 불러왔습니다.`);
+    }
+
+    function cancelExcelUpload() {
+      pendingUploadItems = [];
+      pendingUploadFileName = '';
+      pendingUploadHeaders = null;
+      document.getElementById('uploadConfirmModal').classList.add('hidden');
+    }
+
+    // 카카오톡 인앱 브라우저 판별 및 외부 브라우저 전환
+    function isKakaoInAppBrowser() {
+      const ua = navigator.userAgent || '';
+      return /KAKAOTALK/i.test(ua);
+    }
+
+    function checkAndShowKakaoBanner() {
+      if (isKakaoInAppBrowser()) {
+        const banner = document.getElementById('kakaoInAppBanner');
+        if (banner) banner.classList.remove('hidden');
+      }
+    }
+
+    function openInExternalBrowser() {
+      const currentUrl = window.location.href;
+      const ua = navigator.userAgent || '';
+      if (/Android/i.test(ua)) {
+        const noProtocol = currentUrl.replace(/^https?:\/\//i, '');
+        const scheme = /^https:/i.test(currentUrl) ? 'https' : 'http';
+        window.location.href = `intent://${noProtocol}#Intent;scheme=${scheme};package=com.android.chrome;end`;
+      } else if (/iPhone|iPad|iPod/i.test(ua)) {
+        window.location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(currentUrl)}`;
+      } else {
+        window.open(currentUrl, '_blank');
+      }
+    }
+
+    // SheetJS 라이브러리 동적 보장
+    function ensureXlsxLoaded() {
+      return new Promise((resolve, reject) => {
+        if (typeof window.XLSX !== 'undefined') {
+          resolve(window.XLSX);
+          return;
+        }
+        const fallbackUrls = [
+          'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+          'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+        ];
+        let idx = 0;
+        function tryNext() {
+          if (typeof window.XLSX !== 'undefined') {
+            resolve(window.XLSX);
+            return;
+          }
+          if (idx >= fallbackUrls.length) {
+            reject(new Error('엑셀 라이브러리(XLSX)를 불러오지 못했습니다.'));
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = fallbackUrls[idx++];
+          script.onload = () => {
+            if (typeof window.XLSX !== 'undefined') resolve(window.XLSX);
+            else tryNext();
+          };
+          script.onerror = () => tryNext();
+          document.head.appendChild(script);
+        }
+        tryNext();
+      });
+    }
+
+    function sanitizeExcelCell(val) {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'number' || typeof val === 'boolean') return val;
+      let str = String(val).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+      if (str.length > 32000) str = str.slice(0, 32000);
+      return str;
+    }
+
+    function downloadAsCsvFallback(headers, rows, baseName) {
+      const csvLines = [
+        headers.map(h => `"${String(h).replace(/"/g, '""')}"`).join('\r\n'),
+        ...rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join('\r\n'))
+      ];
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      triggerBlobDownload(blob, `${baseName}.csv`);
+    }
+
+    function triggerBlobDownload(blob, fileName, base64DataUrl) {
+      if (window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function') {
+        window.navigator.msSaveOrOpenBlob(blob, fileName);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.setAttribute('download', fileName);
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 3000);
+
+      if (isKakaoInAppBrowser() && base64DataUrl) {
+        setTimeout(() => {
+          try {
+            const a2 = document.createElement('a');
+            a2.style.display = 'none';
+            a2.href = base64DataUrl;
+            a2.setAttribute('download', fileName);
+            document.body.appendChild(a2);
+            a2.click();
+            setTimeout(() => {
+              if (a2.parentNode) document.body.removeChild(a2);
+            }, 2000);
+          } catch (e) {}
+        }, 350);
+      }
+    }
+
+    // 엑셀 다운로드 (.xlsx) — 안정적인 파일 저장 및 다운로드 처리
+    async function exportToExcel() {
+      if (!Array.isArray(items) || items.length === 0) {
+        showToast('내보낼 데이터가 없습니다.');
+        return;
+      }
+
+      const rawHeaders = (appMeta.customHeaders && appMeta.customHeaders.length > 0)
+        ? [...appMeta.customHeaders]
+        : [...EXCEL_COLUMNS];
+      EXCEL_COLUMNS.forEach(col => {
+        if (!rawHeaders.includes(col)) rawHeaders.push(col);
+      });
+      const baseHeaders = Array.from(new Set(
+        rawHeaders.map(h => String(h ?? '').trim()).filter(Boolean)
+      ));
+
+      const exportRows = items.map(item => {
+        const rowObj = {};
+        baseHeaders.forEach(col => {
+          rowObj[col] = sanitizeExcelCell(item[col]);
+        });
+        return rowObj;
+      });
+
+      const dateTag = getTodayStr().replace(/-/g, '');
+      const baseFileName = `spare_parts_${dateTag}`;
+      const fileName = `${baseFileName}.xlsx`;
+
+      try {
+        const XLSXLib = await ensureXlsxLoaded();
+
+        const aoaData = [
+          baseHeaders,
+          ...exportRows.map(row => baseHeaders.map(col => row[col]))
+        ];
+        const worksheet = XLSXLib.utils.aoa_to_sheet(aoaData);
+
+        const colWidthsMap = {
+          '고유번호': 14,
+          '코드': 10,
+          '특이사항': 10,
+          '순번': 6,
+          '품목': 16,
+          '모델명': 16,
+          '제조사': 14,
+          '제품시리얼번호': 18,
+          '상태': 10,
+          '확인일': 12,
+          '보관장소': 18,
+          '비고': 24
+        };
+        worksheet['!cols'] = baseHeaders.map(col => ({ wch: colWidthsMap[col] || 14 }));
+
+        const workbook = XLSXLib.utils.book_new();
+        XLSXLib.utils.book_append_sheet(workbook, worksheet, '예비품 코드 및 순번');
+
+        const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const wbout = XLSXLib.write(workbook, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([wbout], { type: xlsxMime });
+
+        // 1순위: 카톡 인앱 브라우저 대응
+        if (isKakaoInAppBrowser()) {
+          checkAndShowKakaoBanner();
+          try {
+            const fileObj = new File([blob], fileName, { type: xlsxMime });
+            if (navigator.canShare && navigator.canShare({ files: [fileObj] })) {
+              await navigator.share({
+                files: [fileObj],
+                title: fileName,
+                text: '예비품 현장 실사 결과 엑셀 파일입니다.'
+              });
+              showToast(`'${fileName}' 공유/저장 창을 열었습니다.`);
+              return;
+            }
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === 'AbortError') {
+              showToast('공유가 취소되었습니다.');
+              return;
+            }
+          }
+
+          const b64 = XLSXLib.write(workbook, { bookType: 'xlsx', type: 'base64' });
+          const dataUrl = `data:${xlsxMime};base64,${b64}`;
+          triggerBlobDownload(blob, fileName, dataUrl);
+          showToast('카톡 내장 브라우저에서 차단되면 상단 [외부 브라우저로 열기]를 눌러주세요.');
+          return;
+        }
+
+        // 2순위: 표준 브라우저 다운로드 (<a download> + DataURL 보조)
+        const b64Fallback = XLSXLib.write(workbook, { bookType: 'xlsx', type: 'base64' });
+        const dataUrlFallback = `data:${xlsxMime};base64,${b64Fallback}`;
+        triggerBlobDownload(blob, fileName, dataUrlFallback);
+        showToast(`'${fileName}' 다운로드 요청 완료 (다운로드 폴더 확인)`);
+      } catch (err) {
+        console.error('엑셀 내보내기 오류 상세:', err);
+        const errMsg = (err && err.message) ? err.message : '알 수 없는 오류';
+        try {
+          downloadAsCsvFallback(baseHeaders, exportRows, baseFileName);
+          showToast(`엑셀 오류(${errMsg})로 CSV 파일로 대신 저장했습니다.`);
+        } catch (csvErr) {
+          showToast(`다운로드 오류: ${errMsg}`);
+        }
+      }
+    }
+
+    // =========================================================
+    // 카카오톡 공유 및 링크 복사 모달
+    // =========================================================
+    function openShareModal() {
+      document.getElementById('currentAppUrl').value = window.location.href;
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    function closeShareModal() {
+      document.getElementById('shareModal').classList.add('hidden');
+    }
+
+    function copyAppUrl() {
+      const urlInput = document.getElementById('currentAppUrl');
+      urlInput.select();
+      urlInput.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('웹앱 링크가 복사되었습니다. 카톡에 붙여넣으세요!');
+      } catch (e) {
+        showToast('링크 복사에 실패했습니다. 주소를 직접 복사해 주세요.');
+      }
+    }
+
+    // =========================================================
+    // 유틸리티 함수
+    // =========================================================
+    function getTodayStr() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function getFormattedNow() {
+      const d = new Date();
+      return `${getTodayStr()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatExcelDate(val) {
+      if (val === undefined || val === null || val === '') return '';
+      if (typeof val === 'number' && val > 20000) {
+        const date = new Date(Math.round((val - 25569) * 86400 * 1000));
+        const yyyy = date.getUTCFullYear();
+        const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(date.getUTCDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+      return String(val).trim();
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toastMessage');
+      msgEl.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2600);
+    }
+
+    // =========================================================
+    // 모바일/브라우저 뒤로가기 버튼 종료 확인 제어 (3중 보강)
+    // =========================================================
+    let isExitingApp = false;
+    let gestureGuardArmed = false;
+
+    function ensureHistoryGuardBuffer() {
+      if (isExitingApp) return;
+      try {
+        const st = history.state;
+        if (!st || !st.sparePartsGuardLevel) {
+          history.replaceState({ sparePartsGuardLevel: 1 }, '', window.location.href);
+          history.pushState({ sparePartsGuardLevel: 2 }, '', window.location.href);
+        } else if (st.sparePartsGuardLevel === 1) {
+          history.pushState({ sparePartsGuardLevel: 2 }, '', window.location.href);
+        }
+      } catch (e) {
+        console.warn('히스토리 버퍼 설정 제한:', e);
+      }
+    }
+
+    function armBackGuardOnUserGesture() {
+      if (gestureGuardArmed) return;
+      gestureGuardArmed = true;
+      ensureHistoryGuardBuffer();
+    }
+
+    function openAnyVisibleModal() {
+      const editModal = document.getElementById('editModal');
+      if (editModal && !editModal.classList.contains('hidden')) {
+        closeEditModal();
+        return true;
+      }
+      const uploadModal = document.getElementById('uploadConfirmModal');
+      if (uploadModal && !uploadModal.classList.contains('hidden')) {
+        cancelExcelUpload();
+        return true;
+      }
+      const shareModal = document.getElementById('shareModal');
+      if (shareModal && !shareModal.classList.contains('hidden')) {
+        closeShareModal();
+        return true;
+      }
+      return false;
+    }
+
+    function openExitConfirmModal() {
+      const exitModal = document.getElementById('exitConfirmModal');
+      if (exitModal) {
+        exitModal.classList.remove('hidden');
+      }
+    }
+
+    function cancelExitApp() {
+      const exitModal = document.getElementById('exitConfirmModal');
+      if (exitModal) {
+        exitModal.classList.add('hidden');
+      }
+      ensureHistoryGuardBuffer();
+    }
+
+    function confirmExitApp() {
+      isExitingApp = true;
+      const exitModal = document.getElementById('exitConfirmModal');
+      if (exitModal) {
+        exitModal.classList.add('hidden');
+      }
+      try {
+        window.close();
+      } catch (e) {}
+      setTimeout(() => {
+        if (!window.closed) {
+          history.go(-2);
+          setTimeout(() => {
+            showToast('브라우저 탭을 닫거나 홈 버튼을 눌러 종료해 주세요.');
+            isExitingApp = false;
+            ensureHistoryGuardBuffer();
+          }, 220);
+        }
+      }, 80);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      checkAndShowKakaoBanner();
+      ensureHistoryGuardBuffer();
+    });
+
+    window.addEventListener('pageshow', () => {
+      if (!isExitingApp) {
+        ensureHistoryGuardBuffer();
+      }
+    });
+
+    ['touchstart', 'pointerdown', 'click'].forEach(evtName => {
+      window.addEventListener(evtName, armBackGuardOnUserGesture, { once: true, passive: true });
+    });
+
+    window.addEventListener('popstate', () => {
+      if (isExitingApp) return;
+
+      if (openAnyVisibleModal()) {
+        ensureHistoryGuardBuffer();
+        return;
+      }
+
+      const exitModal = document.getElementById('exitConfirmModal');
+      if (exitModal && !exitModal.classList.contains('hidden')) {
+        ensureHistoryGuardBuffer();
+        return;
+      }
+
+      ensureHistoryGuardBuffer();
+      openExitConfirmModal();
+    });
+
+  </script>
+</body>
+</html>
